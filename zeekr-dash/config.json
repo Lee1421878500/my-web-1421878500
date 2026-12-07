@@ -1,0 +1,20 @@
+{
+  "mode": "mock",
+
+  "_说明": [
+    "mode: mock = 用模拟数据先跑通链路；live = 连真实极氪接口",
+    "切到 live 需要填 token（抓包得到的 jwtToken）和 vin",
+    "headers 里把抓包看到的完整请求头复制进来，签名相关的尤其重要"
+  ],
+
+  "base_url": "https://api-gw-toc.zeekrlife.com",
+  "token": "",
+  "vin": "",
+  "headers": {
+    "Content-Type": "application/json"
+  },
+
+  "poll_charging_sec": 60,
+  "poll_idle_sec": 600,
+  "web_port": 8765
+}
