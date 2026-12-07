@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0a0618">
+<title>充电 · 极氪</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+:root{
+  --card:rgba(255,255,255,.055);
+  --card2:rgba(255,255,255,.085);
+  --border:rgba(255,255,255,.09);
+  --text:#f2f5fc;
+  --muted:#8b93ad;
+  --cyan:#22d3ee;
+  --purple:#a855f7;
+  --green:#34d399;
+  --orange:#fb923c;
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{min-height:100%}
+body{
+  overflow-x:hidden;
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","SamsungOne","Microsoft YaHei",system-ui,sans-serif;
+  color:var(--text);
+  background:
+    radial-gradient(120% 55% at 50% 0%,#2c1a52 0%,rgba(44,26,82,0) 58%),
+    radial-gradient(85% 45% at 105% 18%,#123a52 0%,rgba(18,58,82,0) 52%),
+    linear-gradient(180deg,#0a0618 0%,#150e2a 52%,#0a0618 100%);
+  background-attachment:fixed;
+  -webkit-font-smoothing:antialiased;
+}
+
+/* 顶栏 */
+.topbar{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:calc(16px + env(safe-area-inset-top)) 20px 6px;
+  position:sticky;top:0;z-index:20;
+  background:linear-gradient(180deg,rgba(10,6,24,.96),rgba(10,6,24,0));
+  backdrop-filter:blur(10px);
+}
+.topbar h1{font-size:19px;font-weight:800;letter-spacing:.3px}
+.topbar .acts{display:flex;gap:10px;align-items:center}
+.icon-btn{
+  width:36px;height:36px;border-radius:50%;border:1px solid var(--border);
+  background:var(--card);color:var(--text);font-size:16px;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;
+}
+.icon-btn:active{transform:scale(.94)}
+.icon-btn.spin{animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+.wrap{padding:0 16px calc(30px + env(safe-area-inset-bottom));max-width:560px;margin:0 auto}
+
+/* 主指标 */
+.hero{padding:14px 6px 22px;text-align:center}
+.hero .num{
+  font-size:72px;font-weight:900;line-height:.95;letter-spacing:-3px;
+  background:linear-gradient(180deg,#fff,#b9c2dd);
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+}
+.hero .num small{
+  font-size:22px;font-weight:800;letter-spacing:0;margin-left:5px;
+  -webkit-text-fill-color:var(--muted);
+}
+.hero .label{font-size:13px;color:var(--muted);margin-top:8px;letter-spacing:.5px}
+.hero .meta{
+  display:flex;justify-content:center;gap:14px;margin-top:14px;
+  font-size:13px;color:var(--muted);
+}
+.hero .meta .pill{
+  padding:4px 12px;border-radius:20px;background:var(--card);
+  border:1px solid var(--border);font-weight:700;color:var(--text);
+}
+.pill.live{color:var(--green);border-color:rgba(52,211,153,.35);background:rgba(52,211,153,.12)}
+
+/* 卡片 */
+.card{
+  background:var(--card);border:1px solid var(--border);
+  border-radius:20px;padding:18px;margin-bottom:13px;
+  backdrop-filter:blur(14px);
+}
+.card-head{
+  display:flex;align-items:center;justify-content:space-between;
+  margin-bottom:6px;
+}
+.card-head h2{font-size:14.5px;font-weight:800;letter-spacing:.3px}
+.card-head .tag{
+  font-size:11px;font-weight:700;padding:3px 9px;border-radius:20px;
+  background:rgba(34,211,238,.14);color:var(--cyan);
+  border:1px solid rgba(34,211,238,.3);
+}
+.card-head .tag.warn{background:rgba(251,146,60,.14);color:var(--orange);border-color:rgba(251,146,60,.32)}
+.card-head .tag.idle{background:rgba(139,147,173,.13);color:var(--muted);border-color:var(--border)}
+
+/* 键值行 */
+.kv{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:12px 0;font-size:14px;
+  border-bottom:1px solid rgba(255,255,255,.05);
+}
+.kv:last-child{border-bottom:none;padding-bottom:0}
+.kv > span{color:var(--muted)}
+.kv > b{font-weight:800;font-size:15.5px;letter-spacing:.2px}
+.kv > b.hl{color:var(--cyan)}
+.kv > b.warn{color:var(--orange)}
+
+/* 三列统计 */
+.stats3{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:12px;text-align:center}
+.stats3 > div b{display:block;font-size:23px;font-weight:900;letter-spacing:-.5px}
+.stats3 > div b small{font-size:12px;font-weight:700;color:var(--muted);margin-left:2px}
+.stats3 > div span{display:block;font-size:11px;color:var(--muted);margin-top:4px}
+
+/* 图表 */
+.chart-wrap{margin-top:10px;height:190px;position:relative}
+
+/* 历史 */
+.hist-item{
+  display:flex;align-items:center;gap:12px;
+  padding:13px 0;border-bottom:1px solid rgba(255,255,255,.05);
+}
+.hist-item:last-child{border-bottom:none;padding-bottom:0}
+.hist-item .dot{
+  width:9px;height:9px;border-radius:50%;flex-shrink:0;
+  background:var(--green);box-shadow:0 0 10px rgba(52,211,153,.6);
+}
+.hist-item .dot.open{background:var(--cyan);box-shadow:0 0 10px rgba(34,211,238,.6);animation:pulse 1.6s infinite}
+@keyframes pulse{50%{opacity:.35}}
+.hist-item .main{flex:1;min-width:0}
+.hist-item .l1{font-size:14px;font-weight:800}
+.hist-item .l2{font-size:11.5px;color:var(--muted);margin-top:3px}
+.hist-item .right{text-align:right;flex-shrink:0}
+.hist-item .right b{font-size:15px;font-weight:900;color:var(--cyan)}
+.hist-item .right span{display:block;font-size:11px;color:var(--muted);margin-top:2px}
+
+/* 空状态 / 错误 */
+.empty{text-align:center;color:var(--muted);font-size:13px;padding:26px 0}
+.err-box{
+  background:rgba(127,29,29,.35);border:1px solid rgba(220,38,38,.45);
+  border-radius:16px;padding:14px 16px;margin-bottom:13px;
+  font-size:12.5px;line-height:1.6;color:#fca5a5;word-break:break-all;
+}
+.err-box b{display:block;margin-bottom:4px;color:#fecaca}
+
+/* 底部提示 */
+.foot{text-align:center;font-size:11px;color:var(--muted);padding:10px 0 4px;line-height:1.7}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <h1>充电</h1>
+  <div class="acts">
+    <button class="icon-btn" id="btnRefresh" title="刷新">⟳</button>
+  </div>
+</div>
+
+<div class="wrap">
+
+  <!-- 主指标：当前充电功率 -->
+  <section class="hero">
+    <div class="num"><span id="mainVal">—</span><small id="mainUnit">kW</small></div>
+    <div class="label" id="mainLabel">当前充电功率</div>
+    <div class="meta">
+      <span class="pill" id="socPill">电量 —</span>
+      <span class="pill" id="statePill">—</span>
+      <span id="updateAt">尚未采集</span>
+    </div>
+  </section>
+
+  <div id="errSlot"></div>
+
+  <!-- 充电状态 -->
+  <section class="card">
+    <div class="card-head">
+      <h2>充电状态</h2>
+      <span class="tag" id="chgTag">—</span>
+    </div>
+    <div class="kv"><span>电量 SOC</span><b class="hl" id="kSoc">—</b></div>
+    <div class="kv"><span>充电电压</span><b id="kVolt">—</b></div>
+    <div class="kv"><span>充电电流</span><b id="kCurr">—</b></div>
+    <div class="kv"><span>续航里程</span><b id="kRange">—</b></div>
+    <div class="kv"><span>总里程</span><b id="kOdo">—</b></div>
+  </section>
+
+  <!-- 充电曲线 -->
+  <section class="card">
+    <div class="card-head">
+      <h2>本次充电曲线</h2>
+      <span class="tag idle" id="curveTag">功率 kW</span>
+    </div>
+    <div class="chart-wrap"><canvas id="curve"></canvas></div>
+  </section>
+
+  <!-- 本次统计 -->
+  <section class="card">
+    <div class="card-head"><h2>本次充电</h2></div>
+    <div class="stats3">
+      <div><b id="sSoc">—</b><span>SOC 变化</span></div>
+      <div><b id="sEnergy">—</b><span>充入电量</span></div>
+      <div><b id="sPeak">—</b><span>峰值功率</span></div>
+    </div>
+    <div class="kv" style="margin-top:10px"><span>充电时长</span><b id="sDur">—</b></div>
+    <div class="kv"><span>平均功率</span><b id="sAvg">—</b></div>
+  </section>
+
+  <!-- 历史 -->
+  <section class="card">
+    <div class="card-head"><h2>充电历史</h2><span class="tag idle" id="histCount">0 次</span></div>
+    <div id="histList"><div class="empty">暂无记录</div></div>
+  </section>
+
+  <div class="foot">
+    数据来源：极氪官方接口 · 每 5 秒刷新<br>
+    历史记录由本机持续采集生成
+  </div>
+</div>
+
+<script>
+var chart = null;
+
+function $(id) { return document.getElementById(id); }
+
+function fmtNum(v, digits, unit) {
+  if (v === null || v === undefined || v === '') return '—';
+  var n = Number(v);
+  if (isNaN(n)) return '—';
+  return n.toFixed(digits === undefined ? 1 : digits) + (unit || '');
+}
+
+function fmtTime(ts) {
+  if (!ts) return '—';
+  var d = new Date(ts * 1000);
+  var mm = String(d.getMonth() + 1);
+  var dd = String(d.getDate());
+  var hh = String(d.getHours());
+  var mi = String(d.getMinutes());
+  if (hh.length < 2) hh = '0' + hh;
+  if (mi.length < 2) mi = '0' + mi;
+  return mm + '/' + dd + ' ' + hh + ':' + mi;
+}
+
+function ago(ts) {
+  if (!ts) return '尚未采集';
+  var s = Math.floor(Date.now() / 1000) - ts;
+  if (s < 10) return '刚刚更新';
+  if (s < 60) return s + ' 秒前更新';
+  if (s < 3600) return Math.floor(s / 60) + ' 分钟前更新';
+  return Math.floor(s / 3600) + ' 小时前更新';
+}
+
+async function refresh() {
+  var btn = $('btnRefresh');
+  btn.classList.add('spin');
+  try {
+    var res = await fetch('/api/all', { cache: 'no-store' });
+    var d = await res.json();
+    render(d);
+  } catch (e) {
+    $('errSlot').innerHTML = '<div class="err-box"><b>无法连接采集服务</b>' + String(e) + '</div>';
+  }
+  btn.classList.remove('spin');
+}
+
+function render(d) {
+  var s = d.last || {};
+  var charging = s.is_charging && Number(s.power_kw) > 0.3;
+
+  // 错误提示
+  if (d.error) {
+    $('errSlot').innerHTML = '<div class="err-box"><b>采集异常</b>' + esc(d.error) + '</div>';
+  } else {
+    $('errSlot').innerHTML = '';
+  }
+
+  // 主指标：充电中显示功率，未充电显示电量
+  if (charging) {
+    $('mainVal').textContent = fmtNum(s.power_kw, 1);
+    $('mainUnit').textContent = 'kW';
+    $('mainLabel').textContent = '当前充电功率';
+  } else {
+    $('mainVal').textContent = fmtNum(s.soc, 0);
+    $('mainUnit').textContent = '%';
+    $('mainLabel').textContent = '当前电量';
+  }
+
+  $('socPill').textContent = '电量 ' + fmtNum(s.soc, 1, '%');
+  $('updateAt').textContent = ago(d.last_fetch);
+
+  var statePill = $('statePill');
+  if (charging) {
+    statePill.textContent = '⚡ 充电中';
+    statePill.className = 'pill live';
+  } else {
+    statePill.textContent = s.soc === null || s.soc === undefined ? '未知' : '未充电';
+    statePill.className = 'pill';
+  }
+
+  $('chgTag').textContent = charging ? '充电中' : '未充电';
+  $('chgTag').className = 'tag' + (charging ? '' : ' idle');
+
+  $('kSoc').textContent = fmtNum(s.soc, 1, '%');
+  $('kVolt').textContent = fmtNum(s.voltage_v, 0, ' V');
+  $('kCurr').textContent = fmtNum(s.current_a, 0, ' A');
+  $('kRange').textContent = fmtNum(s.range_km, 0, ' km');
+  $('kOdo').textContent = fmtNum(s.odometer, 0, ' km');
+
+  // 本次充电统计（取最近一条会话）
+  var cur = (d.sessions && d.sessions.length) ? d.sessions[0] : null;
+  if (cur) {
+    var from = (cur.start_soc === null || cur.start_soc === undefined) ? '—' : Number(cur.start_soc).toFixed(0);
+    var to = (cur.end_soc === null || cur.end_soc === undefined) ? '—' : Number(cur.end_soc).toFixed(0);
+    $('sSoc').innerHTML = from + '→' + to + '<small>%</small>';
+    $('sEnergy').innerHTML = fmtNum(cur.energy_kwh, 1, '<small>kWh</small>');
+    $('sPeak').innerHTML = fmtNum(cur.max_power_kw, 1, '<small>kW</small>');
+    $('sDur').textContent = cur.duration_min === null || cur.duration_min === undefined
+      ? '进行中'
+      : Math.round(cur.duration_min) + ' 分钟';
+    $('sAvg').textContent = fmtNum(cur.avg_power_kw, 1, ' kW');
+  } else {
+    $('sSoc').textContent = '—';
+    $('sEnergy').textContent = '—';
+    $('sPeak').textContent = '—';
+    $('sDur').textContent = '—';
+    $('sAvg').textContent = '—';
+  }
+
+  drawChart(d.series || []);
+
+  // 历史列表
+  var list = d.sessions || [];
+  $('histCount').textContent = list.length + ' 次';
+  if (!list.length) {
+    $('histList').innerHTML = '<div class="empty">暂无记录</div>';
+  } else {
+    var html = '';
+    for (var i = 0; i < list.length && i < 12; i++) {
+      var x = list[i];
+      var open = (x.end_ts === null || x.end_ts === undefined);
+      var s1 = (x.start_soc === null || x.start_soc === undefined) ? '—' : Number(x.start_soc).toFixed(0);
+      var s2 = (x.end_soc === null || x.end_soc === undefined) ? '—' : Number(x.end_soc).toFixed(0);
+      var dur = open ? '进行中' : Math.round(x.duration_min) + ' 分钟';
+      html += '<div class="hist-item">'
+        + '<div class="dot' + (open ? ' open' : '') + '"></div>'
+        + '<div class="main">'
+        + '<div class="l1">' + esc(fmtTime(x.start_ts)) + ' · ' + s1 + '% → ' + s2 + '%</div>'
+        + '<div class="l2">' + dur + ' · 峰值 ' + fmtNum(x.max_power_kw, 1, 'kW') + '</div>'
+        + '</div>'
+        + '<div class="right"><b>' + fmtNum(x.energy_kwh, 1) + '</b><span>kWh</span></div>'
+        + '</div>';
+    }
+    $('histList').innerHTML = html;
+  }
+}
+
+function esc(str) {
+  return String(str).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+
+function drawChart(pts) {
+  var labels = [];
+  var powers = [];
+  for (var i = 0; i < pts.length; i++) {
+    var d = new Date(pts[i].ts * 1000);
+    var hh = String(d.getHours());
+    var mi = String(d.getMinutes());
+    if (hh.length < 2) hh = '0' + hh;
+    if (mi.length < 2) mi = '0' + mi;
+    labels.push(hh + ':' + mi);
+    powers.push(pts[i].power_kw);
+  }
+
+  var datasets = [{
+    label: '充电功率 (kW)',
+    data: powers,
+    borderColor: '#a855f7',
+    backgroundColor: 'rgba(168,85,247,.16)',
+    fill: true,
+    tension: 0.35,
+    pointRadius: 0,
+    borderWidth: 2
+  }];
+
+  if (!chart) {
+    var cfg = {
+      type: 'line',
+      data: { labels: labels, datasets: datasets },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        interaction: { intersect: false, mode: 'index' },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            backgroundColor: 'rgba(20,14,40,.95)',
+            borderColor: 'rgba(168,85,247,.4)',
+            borderWidth: 1,
+            padding: 10,
+            displayColors: false
+          }
+        },
+        scales: {
+          x: {
+            ticks: { color: '#6b7691', maxTicksLimit: 5, font: { size: 10 } },
+            grid: { color: 'rgba(255,255,255,.045)' }
+          },
+          y: {
+            beginAtZero: true,
+            ticks: { color: '#6b7691', maxTicksLimit: 5, font: { size: 10 } },
+            grid: { color: 'rgba(255,255,255,.045)' }
+          }
+        }
+      }
+    };
+    chart = new Chart(document.getElementById('curve'), cfg);
+  } else {
+    chart.data.labels = labels;
+    chart.data.datasets = datasets;
+    chart.update('none');
+  }
+}
+
+$('btnRefresh').addEventListener('click', refresh);
+refresh();
+setInterval(refresh, 5000);
+</script>
+</body>
+</html>

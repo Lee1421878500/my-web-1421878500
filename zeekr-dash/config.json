@@ -16,5 +16,8 @@
 
   "poll_charging_sec": 60,
   "poll_idle_sec": 600,
-  "web_port": 8765
+  "web_port": 8765,
+
+  "_battery_hint": "电池容量，用于按 SOC 变化估算充入电量。001 常见 86/100kWh，按你的车改",
+  "battery_kwh": 100
 }

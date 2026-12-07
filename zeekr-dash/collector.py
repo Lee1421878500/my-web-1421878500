@@ -36,6 +36,7 @@ CONFIG_FILE = os.path.join(BASE_DIR, 'config.json')
 DB_FILE = os.path.join(BASE_DIR, 'zeekr.db')
 
 DB_LOCK = threading.Lock()
+CONFIG = {}
 STATE = {'last': None, 'error': '', 'last_fetch': 0, 'fetches': 0, 'mode': 'mock'}
 
 
@@ -56,6 +57,7 @@ def load_config():
     cfg.setdefault('poll_charging_sec', 60)
     cfg.setdefault('poll_idle_sec', 600)
     cfg.setdefault('web_port', 8765)
+    cfg.setdefault('battery_kwh', 100)
     return cfg
 
 
@@ -336,8 +338,9 @@ def manage_session(conn, now, n):
         ).fetchone()['a']
         start_soc = open_session['start_soc'] or 0
         end_soc = n['soc'] or start_soc
-        # 粗略估算电量：按主流 100kWh 电池
-        energy = max(0.0, (end_soc - start_soc) / 100.0 * 100.0)
+        # 按配置的电池容量估算充入电量
+        cap = CONFIG.get('battery_kwh', 100)
+        energy = max(0.0, (end_soc - start_soc) / 100.0 * cap)
         conn.execute(
             '''UPDATE session SET end_ts=?, end_soc=?, energy_kwh=?, avg_power_kw=?, duration_min=?
                WHERE id=?''',
@@ -390,119 +393,13 @@ def collector_loop(cfg):
 # ═══════════════════════════════════════════
 # 七、Web 服务
 # ═══════════════════════════════════════════
-PAGE = r'''<!DOCTYPE html>
-<html lang="zh-CN"><head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>极氪充电数据</title>
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<style>
-*{box-sizing:border-box;margin:0;padding:0}
-body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
-  background:#0a0e17;color:#e8edf7;padding:16px;font-size:15px}
-.wrap{max-width:980px;margin:0 auto}
-h1{font-size:20px;margin-bottom:4px}
-.sub{font-size:12px;color:#7a879c;margin-bottom:16px}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:18px}
-.card{background:#141c2b;border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:14px}
-.card .k{font-size:12px;color:#7a879c;margin-bottom:6px}
-.card .v{font-size:26px;font-weight:800}
-.card .v small{font-size:13px;font-weight:600;color:#7a879c;margin-left:3px}
-.on{color:#34d399}.off{color:#64748b}
-.box{background:#141c2b;border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:16px;margin-bottom:18px}
-.box h2{font-size:15px;margin-bottom:12px;font-weight:700}
-canvas{max-height:300px}
-table{width:100%;border-collapse:collapse;font-size:13px}
-th,td{padding:9px 6px;text-align:left;border-bottom:1px solid rgba(255,255,255,.06)}
-th{color:#7a879c;font-weight:600;font-size:12px}
-.err{background:#3b1d1d;border-color:#7f1d1d;color:#fca5a5}
-</style></head>
-<body><div class="wrap">
-<h1>极氪充电数据</h1>
-<div class="sub" id="sub">加载中…</div>
-
-<div id="errBox"></div>
-
-<div class="grid" id="cards"></div>
-
-<div class="box">
-  <h2>本次充电曲线</h2>
-  <canvas id="curve"></canvas>
-</div>
-
-<div class="box">
-  <h2>充电历史</h2>
-  <table id="hist"><thead><tr>
-    <th>开始</th><th>时长</th><th>SOC</th><th>充入</th><th>峰值功率</th><th>均功率</th>
-  </tr></thead><tbody></tbody></table>
-</div>
-</div>
-<script>
-let chart=null;
-function fmt(ts){if(!ts)return '-';const d=new Date(ts*1000);
-  return `${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;}
-function n(v,u='',d=1){return v==null?'—':(typeof v==='number'?v.toFixed(d):v)+u;}
-
-async function tick(){
-  try{
-    const r=await fetch('/api/all');const d=await r.json();
-    const s=d.last;
-
-    document.getElementById('sub').textContent =
-      `模式：${d.mode} · 最近采集 ${fmt(d.last_fetch)} · 累计 ${d.fetches} 次`;
-
-    const eb=document.getElementById('errBox');
-    eb.innerHTML = d.error ? `<div class="box err">⚠️ ${d.error}</div>` : '';
-
-    const chg = s && s.is_charging && (s.power_kw||0)>0.3;
-    document.getElementById('cards').innerHTML = `
-      <div class="card"><div class="k">电量 SOC</div><div class="v">${n(s&&s.soc,'%',1)}</div></div>
-      <div class="card"><div class="k">充电功率</div><div class="v">${n(s&&s.power_kw,'kW',1)}</div></div>
-      <div class="card"><div class="k">充电电压</div><div class="v">${n(s&&s.voltage_v,'V',0)}</div></div>
-      <div class="card"><div class="k">充电电流</div><div class="v">${n(s&&s.current_a,'A',0)}</div></div>
-      <div class="card"><div class="k">续航</div><div class="v">${n(s&&s.range_km,'km',0)}</div></div>
-      <div class="card"><div class="k">状态</div><div class="v ${chg?'on':'off'}">${chg?'充电中':'未充电'}</div></div>`;
-
-    // 曲线（最近 200 条）
-    const pts=d.series||[];
-    const labels=pts.map(p=>fmt(p.ts));
-    const datasets=[{label:'功率 kW',data:pts.map(p=>p.power_kw),borderColor:'#a855f7',
-      backgroundColor:'rgba(168,85,247,.15)',fill:true,tension:.3,pointRadius:0,borderWidth:2}];
-    if(chart){
-      chart.data.labels=labels;chart.data.datasets=datasets;chart.update('none');
-    }else{
-      const cfg={
-        type:'line',
-        data:{labels:labels,datasets:datasets},
-        options:{
-          responsive:true,
-          animation:false,
-          interaction:{intersect:false,mode:'index'},
-          plugins:{legend:{labels:{color:'#9aa7bd'}}},
-          scales:{
-            x:{ticks:{color:'#64748b',maxTicksLimit:8},grid:{color:'rgba(255,255,255,.05)'}},
-            y:{ticks:{color:'#64748b'},grid:{color:'rgba(255,255,255,.05)'}}
-          }
-        }
-      };
-      chart=new Chart(document.getElementById('curve'),cfg);
-    }
-
-    // 历史
-    const tb=document.querySelector('#hist tbody');
-    tb.innerHTML=(d.sessions||[]).map(x=>`<tr>
-      <td>${fmt(x.start_ts)}</td>
-      <td>${x.duration_min!=null?Math.round(x.duration_min)+' 分':'进行中'}</td>
-      <td>${n(x.start_soc,'%',0)} → ${n(x.end_soc,'%',0)}</td>
-      <td>${n(x.energy_kwh,' kWh',1)}</td>
-      <td>${n(x.max_power_kw,' kW',1)}</td>
-      <td>${n(x.avg_power_kw,' kW',1)}</td></tr>`).join('')
-      || '<tr><td colspan="6" style="color:#64748b">暂无记录</td></tr>';
-
-  }catch(e){console.error(e);}
-}
-tick();setInterval(tick,5000);
-</script></body></html>'''
+def load_page():
+    """页面模板独立放在 page.html，改样式不用动 Python 代码"""
+    p = os.path.join(BASE_DIR, 'page.html')
+    if not os.path.exists(p):
+        return '<h1 style="color:#fff;font-family:sans-serif">缺少 page.html</h1>'
+    with open(p, 'r', encoding='utf-8') as f:
+        return f.read()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -519,7 +416,7 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split('?')[0]
         try:
             if path in ('/', '/index.html'):
-                return self._send(200, PAGE, 'text/html; charset=utf-8')
+                return self._send(200, load_page(), 'text/html; charset=utf-8')
             if path == '/api/all':
                 return self._send(200, json.dumps(api_all(), ensure_ascii=False))
             return self._send(404, json.dumps({'error': 'not found'}))
@@ -551,6 +448,26 @@ def api_all():
 
             sessions = [dict(r) for r in conn.execute(
                 'SELECT * FROM session ORDER BY id DESC LIMIT 20').fetchall()]
+
+            # 进行中的会话实时补算，这样充电时也能看到已经充进去多少度
+            cap = CONFIG.get('battery_kwh', 100)
+            now_ts = int(time.time())
+            for sess in sessions:
+                if sess['end_ts'] is not None:
+                    continue
+                latest = conn.execute(
+                    'SELECT soc FROM snapshot ORDER BY ts DESC LIMIT 1').fetchone()
+                end_soc = latest['soc'] if latest else sess['start_soc']
+                if end_soc is not None and sess['start_soc'] is not None:
+                    sess['end_soc'] = round(end_soc, 1)
+                    sess['energy_kwh'] = round(
+                        max(0.0, (end_soc - sess['start_soc']) / 100.0 * cap), 2)
+                sess['duration_min'] = round((now_ts - sess['start_ts']) / 60.0, 1)
+                avg_row = conn.execute(
+                    'SELECT AVG(power_kw) AS a FROM snapshot WHERE ts>=? AND power_kw>0.3',
+                    (sess['start_ts'],)).fetchone()
+                if avg_row and avg_row['a']:
+                    sess['avg_power_kw'] = round(avg_row['a'], 1)
         finally:
             conn.close()
 
@@ -578,7 +495,9 @@ def guess_lan_ip():
 
 
 def main():
+    global CONFIG
     cfg = load_config()
+    CONFIG = cfg
     init_db()
 
     log('═' * 50)
